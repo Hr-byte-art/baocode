@@ -5,9 +5,11 @@
 
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../keybindings/chat_keybindings.dart';
 import '../keybindings/key_chord.dart';
 import '../keybindings/keybinding_service.dart';
 import '../keybindings/when_expression.dart';
@@ -167,6 +169,35 @@ abstract final class ChatKeys {
     _pendingTimer = null;
   }
 
+  /// Counting for a plain Escape pressed twice in quick succession while a
+  /// turn runs: the second stops it (⌘Esc/Ctrl+Esc besides).
+  static Timer? _doubleEscapeTimer;
+
+  /// Whether [event] is that second Escape: a plain Escape with a turn to
+  /// cancel. The first starts the count; the second runs it.
+  static bool _handleDoubleEscape(
+    KeyEvent event,
+    Map<String, VoidCallback> commands,
+  ) {
+    if (event is! KeyDownEvent) return false;
+    if (KeyChord.fromEvent(event) !=
+        const KeyChord(LogicalKeyboardKey.escape)) {
+      return false;
+    }
+    final cancel = commands[ChatCommandIds.cancel];
+    if (cancel == null) return false;
+    if (_doubleEscapeTimer?.isActive ?? false) {
+      _doubleEscapeTimer!.cancel();
+      _doubleEscapeTimer = null;
+      cancel();
+      return true;
+    }
+    _doubleEscapeTimer = Timer(kDoubleTapTimeout, () {
+      _doubleEscapeTimer = null;
+    });
+    return true;
+  }
+
   /// Runs the command [event] resolves to among those of the targets at
   /// the focus: handled if it did (or the window already had), null if
   /// there is none. For the focused target's key handler, before its own.
@@ -198,7 +229,13 @@ abstract final class ChatKeys {
         _pendingTimer = Timer(const Duration(seconds: 5), _leaveChord);
         return KeyEventResult.handled;
       case NoKeybinding():
-        if (pending == null) return null;
+        if (pending == null) {
+          if (_handleDoubleEscape(event, commands)) {
+            markHandled(event);
+            return KeyEventResult.handled;
+          }
+          return null;
+        }
         // Upstream swallows a second key that completes nothing.
         markHandled(event);
         return KeyEventResult.handled;

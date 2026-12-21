@@ -161,6 +161,36 @@ void main() {
     await stopTurn(tester, session);
   });
 
+  testWidgets('Escape twice stops the turn running', (tester) async {
+    final session = await pumpChat(tester);
+    await typeText(tester, 'hello');
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(session.isStreaming, isTrue);
+
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(session.isStreaming, isTrue);
+    await tester.pump(const Duration(milliseconds: 200));
+    await press(tester, LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(seconds: 3));
+    expect(session.isStreaming, isFalse);
+  });
+
+  testWidgets('Escape twice, too far apart, leaves the turn running', (
+    tester,
+  ) async {
+    final session = await pumpChat(tester);
+    await typeText(tester, 'hello');
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(session.isStreaming, isTrue);
+
+    await press(tester, LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 600));
+    await press(tester, LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(seconds: 1));
+    expect(session.isStreaming, isTrue);
+    await stopTurn(tester, session);
+  });
+
   testWidgets('Ctrl+Enter also sends in the default mode', (tester) async {
     final session = await pumpChat(tester);
     await typeText(tester, 'first\nsecond');
